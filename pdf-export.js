@@ -10,9 +10,14 @@ const PDF_OPTS_KEY = 'studyhub_pdf_opts';
 function _pdfNorm(s) { return String(s || '').toLowerCase().replace(/<[^>]+>/g, '').replace(/\*\*/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
 
 function pdfOpen(scope, id) {
-  let o = { aside: true, qs: true, mine: true };
+  let o = { aside: true, qs: true, mine: true, rev: true };
   try { o = { ...o, ...JSON.parse(localStorage.getItem(PDF_OPTS_KEY) || '{}') }; } catch (e) {}
   const name = scope === 'subject' ? (appData.subjects.find(s => s.id === id) || {}).name : (appData.topics.find(t => t.id === id) || {}).name;
+  const hasRev = typeof topicRevisionNotes === 'function' && (
+    scope === 'subject'
+      ? appData.topics.some(t => t.subjectId === id && topicRevisionNotes(t.id).length > 0)
+      : topicRevisionNotes(id).length > 0
+  );
   const m = document.createElement('div');
   m.id = 'pdf-modal';
   m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
@@ -23,6 +28,7 @@ function pdfOpen(scope, id) {
       <div style="margin:6px 0"><a href="#" onclick="document.querySelectorAll('.pdf-ch').forEach(c=>c.checked=true);pdfCount();return false">all</a> · <a href="#" onclick="document.querySelectorAll('.pdf-ch').forEach(c=>c.checked=false);pdfCount();return false">none</a></div>
       <div style="max-height:150px;overflow:auto">${appData.topics.filter(t => t.subjectId === id).map(t => `<label style="display:block;margin:3px 0"><input type="checkbox" class="pdf-ch" value="${t.id}" checked onchange="pdfCount()"> ${escHtml(t.name)}</label>`).join('')}</div></details>` : ''}
     <label style="display:block;margin:6px 0"><input type="checkbox" checked disabled> 📝 Notes (always included)</label>
+    ${hasRev ? `<label style="display:block;margin:6px 0"><input type="checkbox" id="pdf-o-rev" ${o.rev !== false ? 'checked' : ''}> 📖 Revision Notes (Why &amp; How, memory tricks, tables)</label>` : ''}
     <label style="display:block;margin:6px 0"><input type="checkbox" id="pdf-o-aside" ${o.aside ? 'checked' : ''}> 🧭 Left panel: cheat sheet, mind map, timeline, word cards</label>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="pdf-o-qs" ${o.qs ? 'checked' : ''}> ❓ Questions with answers in line</label>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="pdf-o-mine" ${o.mine ? 'checked' : ''}> 🖍 My highlights, notes &amp; sketches</label>
@@ -41,7 +47,8 @@ function pdfCount() {
 
 function pdfGo(scope, id) {
   const g = k => !!document.getElementById('pdf-o-' + k).checked;
-  const o = { aside: g('aside'), qs: g('qs'), mine: g('mine') };
+  const revEl = document.getElementById('pdf-o-rev');
+  const o = { aside: g('aside'), qs: g('qs'), mine: g('mine'), rev: revEl ? !!revEl.checked : true };
   try { localStorage.setItem(PDF_OPTS_KEY, JSON.stringify(o)); } catch (e) {}
   const picked = [...document.querySelectorAll('.pdf-ch')];
   if (picked.length) {
@@ -216,10 +223,12 @@ function pdfBuild(scope, id, o) {
   const stats = { notes: 0, notesAll: 0, qs: 0, chapters: topics.length };
   const chapters = topics.map((t, ci) => {
     const notes = sortedTopicNotes(t.id);
-    stats.notesAll += notes.length; stats.notes += notes.length;
-    const noteText = notes.map(n => _pdfNorm((n.content || '') + ' ' + (n.explanation || ''))).join(' ');
+    const revNotes = (o.rev !== false && typeof topicRevisionNotes === 'function') ? topicRevisionNotes(t.id) : [];
+    stats.notesAll += notes.length + revNotes.length; stats.notes += notes.length + revNotes.length;
+    const noteText = notes.concat(revNotes).map(n => _pdfNorm((n.content || '') + ' ' + (n.explanation || ''))).join(' ');
     const aside = o.aside ? _pdfAside(t.id, noteText) : '';
-    const main = notes.map((n, i) => _pdfNote(n, i + 1, o)).join('') || '<p class="muted">No notes in this chapter.</p>';
+    const main = (notes.map((n, i) => _pdfNote(n, i + 1, o)).join('') || '<p class="muted">No notes in this chapter.</p>')
+      + (revNotes.length ? `<h2 class="qsec">📖 Revision Notes</h2>${revNotes.map((n, i) => _pdfNote(n, i + 1, o)).join('')}` : '');
     let qhtml = '';
     if (o.qs) {
       const { list, sections } = _pdfQuestions(t.id);
