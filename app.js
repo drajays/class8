@@ -56,7 +56,7 @@ let questionIndex = 0;
 let diagramIndex = 0;
 let chapterViewMode = 'pager'; // pager | scroll
 
-const DATA_VERSION = 66;
+const DATA_VERSION = 67;
 const ADMIN_SESSION_MS = 30 * 60 * 1000;
 let advanceReadingEditNoteId = null;
 const advanceReadingOpen = new Set();
@@ -127,6 +127,20 @@ function isPhysicsPipelineItem(c) {
 
 function isBiologyRevisionNote(c) {
   return !!(c && c.id && String(c.id).startsWith('bio-rev-'));
+}
+
+function isPhysicsRevisionNote(c) {
+  return !!(c && c.id && String(c.id).startsWith('phy-rev-'));
+}
+
+/** Separate curated Physics Revision Notes (phy-rev-*) for the dedicated Revision Notes tab. */
+function topicRevisionNotes(topicId) {
+  return appData.content
+    .filter(c => (!topicId || c.topicId === topicId) && c.type === 'note' && isPhysicsRevisionNote(c))
+    .sort((a, b) => {
+      const ka = noteSortKey(a), kb = noteSortKey(b);
+      return ka[0] - kb[0] || ka[1] - kb[1] || ka[2].localeCompare(kb[2]);
+    });
 }
 
 /** Notes for a chapter — physics uses Srijan pipeline (phy-s*); biology uses expert revision (bio-rev-*). */
@@ -467,7 +481,8 @@ function _mergeModuleArraysIntoDefault() {
     typeof PHYSICS_QBANK !== 'undefined' ? PHYSICS_QBANK : null,
     typeof PHYSICS_PRACTICE !== 'undefined' ? PHYSICS_PRACTICE : null,
     typeof PHYSICS_NEET_DATA !== 'undefined' ? PHYSICS_NEET_DATA : null,
-    typeof PHYSICS_NUMERICALS !== 'undefined' ? PHYSICS_NUMERICALS : null
+    typeof PHYSICS_NUMERICALS !== 'undefined' ? PHYSICS_NUMERICALS : null,
+    typeof PHYSICS_REVISION_NOTES !== 'undefined' ? PHYSICS_REVISION_NOTES : null
   ];
   const existingIds = new Set(DEFAULT_DATA.content.map(c => c.id));
   // Several banks repeat the same question in a chapter; keep the first copy (modules are in priority order).
@@ -2121,10 +2136,17 @@ function _flashEl(el) {
 }
 
 function jumpToNote(noteId) {
-  const notes = sortedTopicNotes(selectedTopic);
-  const idx = notes.findIndex(n => n.id === noteId);
-  if (idx >= 0) noteIndex = idx;
-  contentTab = 'notes';
+  const revNotes = topicRevisionNotes(selectedTopic);
+  const revIdx = revNotes.findIndex(n => n.id === noteId);
+  if (revIdx >= 0) {
+    noteIndex = revIdx;
+    contentTab = 'revnotes';
+  } else {
+    const notes = sortedTopicNotes(selectedTopic);
+    const idx = notes.findIndex(n => n.id === noteId);
+    if (idx >= 0) noteIndex = idx;
+    contentTab = 'notes';
+  }
   userAnswers = {};
   delete notesCollapsed[noteId];
   renderContent(document.getElementById('main-content'));
@@ -2788,7 +2810,7 @@ function prevNoteCard() {
   }
 }
 function nextNoteCard() {
-  const notes = sortedTopicNotes(selectedTopic);
+  const notes = contentTab === 'revnotes' ? topicRevisionNotes(selectedTopic) : sortedTopicNotes(selectedTopic);
   if (noteIndex < notes.length - 1) {
     if (typeof snowyOnNextNote === 'function') snowyOnNextNote();
     if (typeof princessOnNextNote === 'function') princessOnNextNote();
@@ -2844,7 +2866,7 @@ function handleContentPagerKeys(e) {
   if (currentView !== 'content' || !selectedTopic) return;
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   const prev = e.key === 'ArrowLeft';
-  if (contentTab === 'notes') { prev ? prevNoteCard() : nextNoteCard(); e.preventDefault(); }
+  if (contentTab === 'notes' || contentTab === 'revnotes') { prev ? prevNoteCard() : nextNoteCard(); e.preventDefault(); }
   else if (contentTab === 'questions' || contentTab === 'qa' || contentTab === 'numerical') { prev ? prevQuestionCard() : nextQuestionCard(); e.preventDefault(); }
   else if (contentTab === 'diagrams') { prev ? prevDiagramCard() : nextDiagramCard(); e.preventDefault(); }
 }
@@ -3561,7 +3583,7 @@ function renderTopics(el) {
 // ===== CONTENT =====
 function buildChapterSidebarHtml(opts) {
   const {
-    notes, questions, qaQuestions, numericalQuestions, qStats, diagrams, csData, cm, heat, questionsForFilter
+    notes, revNotes, questions, qaQuestions, numericalQuestions, qStats, diagrams, csData, cm, heat, questionsForFilter
   } = opts;
   const mcqCount = qStats ? qStats.mcq : questions.filter(q => q.type === 'mcq').length;
   const qaCount = qaQuestions ? qaQuestions.length : 0;
@@ -3569,10 +3591,15 @@ function buildChapterSidebarHtml(opts) {
 
   const statRows = [
     { label: 'Notes', num: notes.length, click: "switchContentTab('notes')" },
+  ];
+  if (revNotes && revNotes.length) {
+    statRows.push({ label: '📖 Revision Notes', num: revNotes.length, click: "switchContentTab('revnotes')", rev: true });
+  }
+  statRows.push(
     { label: qStats ? 'Questions' : 'Text Qs', num: questions.length, click: "switchContentTab('questions')" },
     { label: 'MCQs', num: mcqCount, click: "switchContentTab('questions');setQuestionFilter('mcq')" },
     { label: '📋 Short/Long Answer', num: qaCount, click: "switchContentTab('qa')", qa: true },
-  ];
+  );
   if (numCount) {
     statRows.push({ label: '🔢 Numerical', num: numCount, click: "switchContentTab('numerical')", numTab: true });
   }
@@ -3672,6 +3699,7 @@ function topicSubjectId(topicId) {
 function renderContent(el) {
   const topic = appData.topics.find(t=>t.id===selectedTopic);
   const notes = topicNotes(selectedTopic);
+  const revNotes = topicRevisionNotes(selectedTopic);
   const qaQuestions = topicShortAnswerQuestions(selectedTopic);
   const numericalQuestions = topicNumericalQuestions(selectedTopic);
   const questions = topicPracticeQuestions(selectedTopic);
@@ -3687,7 +3715,7 @@ function renderContent(el) {
   const cm = chapterMastery(selectedTopic);
   const heat = sectionHeatmap(selectedTopic);
   const sidebarHtml = buildChapterSidebarHtml({
-    notes, questions, qaQuestions, numericalQuestions, qStats, diagrams, csData, cm, heat, questionsForFilter: questions
+    notes, revNotes, questions, qaQuestions, numericalQuestions, qStats, diagrams, csData, cm, heat, questionsForFilter: questions
   });
   const qaTabLabel = qaQuestions.length
     ? `📋 Short/Long Answer (${qaQuestions.length})`
@@ -3717,6 +3745,7 @@ function renderContent(el) {
         <div class="chapter-tabs-row">
           <div class="content-tabs chapter-tabs-top" role="tablist" aria-label="Chapter study modes">
             <div class="content-tab ${contentTab==='notes'?'active':''}" onclick="switchContentTab('notes')">📝 Notes</div>
+            ${revNotes.length ? `<div class="content-tab content-tab-rev ${contentTab==='revnotes'?'active':''}" onclick="switchContentTab('revnotes')" title="Structured revision notes with Why &amp; How, memory tricks, and comparison tables">📖 Revision Notes (${revNotes.length})</div>` : ''}
             ${mmData ? `<div class="content-tab ${contentTab==='mindmap'?'active':''}" onclick="switchContentTab('mindmap')">🧠 Mind Map</div>` : ''}
             ${mmData ? `<div class="content-tab ${contentTab==='blurt'?'active':''}" onclick="switchContentTab('blurt')" title="Write all you remember, then see what you missed">✍️ Blurt</div>` : ''}
             ${mmData ? `<div class="content-tab ${contentTab==='teach'?'active':''}" onclick="switchContentTab('teach')" title="Explain a topic to Snowy in your own words">🐶 Teach Snowy</div>` : ''}
@@ -3759,6 +3788,7 @@ function renderContent(el) {
   }
 
   if (contentTab === 'notes') renderNotes();
+  else if (contentTab === 'revnotes') renderRevisionNotes(revNotes);
   else if (contentTab === 'mindmap') renderMindMap(mmData);
   else if (contentTab === 'blurt') renderBlurt(mmData);
   else if (contentTab === 'teach') renderTeach(mmData);
@@ -3779,7 +3809,7 @@ function switchContentTab(tab) {
   userAnswers = {};
   if (tab === 'mindmap') mindMapIndex = 0;
   if (tab === 'oneword') { activeWordId = null; wordCardOrder = []; }
-  if (tab === 'notes') noteIndex = 0;
+  if (tab === 'notes' || tab === 'revnotes') noteIndex = 0;
   if (tab === 'questions' || tab === 'qa' || tab === 'numerical') { questionIndex = 0; questionFilter = tab === 'questions' ? questionFilter : 'all'; }
   if (tab === 'diagrams') diagramIndex = 0;
   renderContent(document.getElementById('main-content'));
@@ -5238,7 +5268,7 @@ function buildNoteCardHtml(n, displayNum) {
 
 function renderNotes() {
   const body = document.getElementById('content-body');
-  const notes = sortedTopicNotes(selectedTopic);
+  const notes = contentTab === 'revnotes' ? topicRevisionNotes(selectedTopic) : sortedTopicNotes(selectedTopic);
   if (notes.length === 0) {
     body.innerHTML = '<div class="empty-state"><div class="empty-icon">📝</div><h3>No notes yet</h3><p>Click "Add New" to create notes</p></div>';
     return;
@@ -5261,6 +5291,37 @@ function renderNotes() {
   // Princess: award coin after 45s of reading
   if (typeof princessOnNoteRead === 'function') {
     const _pnId = n.id; let _pnTimer = setTimeout(() => { if (selectedTopic) princessOnNoteRead(); }, 45000);
+    window._princessNoteTimer = _pnTimer;
+  }
+}
+
+function renderRevisionNotes(revNotes) {
+  const body = document.getElementById('content-body');
+  const notes = revNotes || topicRevisionNotes(selectedTopic);
+  if (!notes.length) {
+    body.innerHTML = '<div class="empty-state"><div class="empty-icon">📖</div><h3>No revision notes yet</h3><p>This chapter does not have separate revision notes yet.</p></div>';
+    return;
+  }
+  const banner = `<div class="rev-notes-banner">
+    <div class="rev-notes-banner-title">📖 Physics Revision Notes</div>
+    <div class="rev-notes-banner-sub">Exam-focused summaries with clear definitions, <b>Why &amp; How</b> explanations, memory tricks, and comparison tables.</div>
+  </div>`;
+  if (chapterViewMode === 'scroll') {
+    body.innerHTML = `${banner}<div class="notes-scroll-list">${notes.map((n, i) => buildNoteCardHtml(n, i + 1)).join('')}</div>`;
+    applyHighlights();
+    ttsAfterRender();
+    return;
+  }
+  noteIndex = clampCardIndex(noteIndex, notes.length);
+  const n = notes[noteIndex];
+  const pager = cardPagerHtml(noteIndex, notes.length, 'prevNoteCard', 'nextNoteCard', 'Revision Note');
+  body.innerHTML = `${banner}${pager}<div class="notes-single">${buildNoteCardHtml(n, noteIndex + 1)}</div>${pager}
+    <p class="card-pager-hint">Use ← → arrow keys to move between revision notes</p>`;
+  applyHighlights();
+  ttsAfterRender();
+  if (typeof snowyOnNoteRendered === 'function') snowyOnNoteRendered(n.id, selectedTopic);
+  if (typeof princessOnNoteRead === 'function') {
+    let _pnTimer = setTimeout(() => { if (selectedTopic) princessOnNoteRead(); }, 45000);
     window._princessNoteTimer = _pnTimer;
   }
 }
@@ -6006,7 +6067,7 @@ function updateNoteCard(noteId) {
   const card = document.getElementById('note-' + noteId);
   const note = appData.content.find(c => c.id === noteId);
   if (!card || !note || note.type !== 'note') return;
-  const notes = sortedTopicNotes(selectedTopic);
+  const notes = contentTab === 'revnotes' ? topicRevisionNotes(selectedTopic) : sortedTopicNotes(selectedTopic);
   const idx = notes.findIndex(n => n.id === noteId);
   if (idx < 0) return;
   card.outerHTML = buildNoteCardHtml(note, idx + 1);

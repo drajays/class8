@@ -48,6 +48,7 @@ const ASSETS = [
   './physics-mindmaps.js',
   './physics-cheatsheets.js',
   './physics-formula-sheet.js',
+  './physics-revision-notes.js',
   './biology.js',
   './biology-olympiad.js',
   './biology-revision-notes.js',

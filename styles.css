@@ -1838,3 +1838,16 @@ body.wb-open #snowy-hud, body.wb-open #princess-launch{ display:none !important;
 .hl-btn.hl-done{ background:var(--ink); color:var(--surface); }
 .header-actions button#hl-head-btn.on{ background:#ffe066; color:#2a2620; border-color:#e0b800; }
 body.hl-mode .note-body{ cursor:text; -webkit-touch-callout:none; }
+
+/* Physics Revision Notes tab & banner */
+.content-tab-rev{ border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.content-tab-rev.active{ background: var(--accent); color:#fff; border-color: var(--accent); }
+.rev-notes-banner{
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.rev-notes-banner-title{ font-weight: 700; font-size: .98rem; color: var(--ink); margin-bottom: 2px; }
+.rev-notes-banner-sub{ font-size: .86rem; color: var(--ink-2); line-height: 1.45; }
