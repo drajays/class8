@@ -1842,6 +1842,8 @@ body.hl-mode .note-body{ cursor:text; -webkit-touch-callout:none; }
 /* Physics Revision Notes tab & banner */
 .content-tab-rev{ border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .content-tab-rev.active{ background: var(--accent); color:#fff; border-color: var(--accent); }
+.btn-rev-card{ background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); font-weight: 600; }
+.btn-rev-card:hover{ background: var(--accent); color: #fff; border-color: var(--accent); }
 .rev-notes-banner{
   margin: 0 0 14px;
   padding: 12px 16px;

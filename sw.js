@@ -1,4 +1,4 @@
-const CACHE = 'studyhub-v117';
+const CACHE = 'studyhub-v118';
 /* Survives version bumps so downloaded diagrams are not re-fetched on update. */
 const MEDIA_CACHE = 'studyhub-media-v2';
 const ASSETS = [

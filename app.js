@@ -3523,13 +3523,14 @@ function renderTopics(el) {
       <div id="subject-chapter-grid" class="card-grid" ${subjectSearchActive ? 'style="display:none"' : ''}>
         ${tops.map(t => {
           let notes, mcqs, qs, diagrams, cardMeta;
+          const revCount = topicRevisionNotes(t.id).length;
           if (selectedSubject === 'physics' && isPhysicsTopic(t.id)) {
             const st = physicsContentStats(t.id);
             notes = st.notes;
             mcqs = st.mcq;
             qs = st.total;
             diagrams = st.diagrams;
-            cardMeta = `<span>📝 ${st.notes} notes</span><span>❓ ${st.total} questions</span><span>🔘 ${st.mcq} MCQ</span><span>🖼️ ${st.diagrams} diagram</span><span>✅ ${st.true_false} T/F</span>`;
+            cardMeta = `<span>📝 ${st.notes} notes</span>${revCount ? `<span>📖 ${revCount} revision notes</span>` : ''}<span>❓ ${st.total} questions</span><span>🔘 ${st.mcq} MCQ</span><span>🖼️ ${st.diagrams} diagram</span><span>✅ ${st.true_false} T/F</span>`;
           } else if (selectedSubject === 'biology' && isBiologyTopic(t.id)) {
             const st = biologyContentStats(t.id);
             notes = st.notes;
@@ -3554,7 +3555,10 @@ function renderTopics(el) {
               <h3>${t.name}</h3>
               <div class="card-rev ${revs ? '' : 'card-rev-none'}">${revs ? `🔁 Revised ${revs}× · last ${_lastRevisedLabel(t.id)}` : '🔁 Not revised yet'}</div>
               <div class="card-meta">${cardMeta}</div>
-              <button class="btn btn-sm btn-outline" style="margin:6px 0" onclick="event.stopPropagation();pdfOpen('chapter','${t.id}')">📄 Chapter PDF</button>
+              <div class="card-actions-row" style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap">
+                ${revCount ? `<button class="btn btn-sm btn-rev-card" onclick="event.stopPropagation();openChapterRevisionNotes('${t.id}')">📖 Revision Notes (${revCount})</button>` : ''}
+                <button class="btn btn-sm btn-outline" onclick="event.stopPropagation();pdfOpen('chapter','${t.id}')">📄 Chapter PDF</button>
+              </div>
               <div class="card-progress">
                 <div class="cp-row"><span>Practiced</span><span><strong>${m.attempted}</strong>/${m.total}</span></div>
                 <div class="progress-bar"><div class="progress-fill cov-${cls}" style="width:${Math.max(m.coverage,2)}%"></div></div>
@@ -3813,6 +3817,11 @@ function switchContentTab(tab) {
   if (tab === 'questions' || tab === 'qa' || tab === 'numerical') { questionIndex = 0; questionFilter = tab === 'questions' ? questionFilter : 'all'; }
   if (tab === 'diagrams') diagramIndex = 0;
   renderContent(document.getElementById('main-content'));
+}
+
+function openChapterRevisionNotes(topicId) {
+  navigateTo('content', topicId);
+  switchContentTab('revnotes');
 }
 
 function switchMindMapPart(idx) {
